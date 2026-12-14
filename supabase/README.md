@@ -1,9 +1,9 @@
 # Tidy CRM backend setup
 
-The frontend is connected to the configured Supabase project. The application
-also needs its Edge Function deployed before signed-in workspaces can load/save.
-The latest health check still returned HTTP 404 (function not found). This blocks
-signed-in loading and saving, but not the temporary sample workspace.
+The frontend is connected to the Supabase project **Cleaning Management Ecosystem**.
+The workspace storage migration and Edge Function have now been applied to project
+`tuwjrbadsaawtpurtlfj` (December 14, 2026). The function is deployed and reports
+`ACTIVE`. A real signed-in save/load cycle still needs to be exercised from the app.
 
 ## Deploy
 
@@ -27,9 +27,11 @@ workspace request using `auth.getUser(token)`. All workspace keys are derived fr
 the authenticated user ID, never a caller-supplied ID. Anonymous users may access
 only the health endpoint.
 
-The connected Make integration must provision the `kv_store_fbe2fd26` table
-documented in the generated `functions/server/kv_store.tsx`. Do not make this table
-public or create anonymous-access policies.
+The `kv_store_fbe2fd26` table is provisioned by
+`migrations/20261214201300_create_private_workspace_kv_store.sql`. Row-level
+security is enabled; `anon`, `authenticated`, and `PUBLIC` have no table grants.
+The Edge Function uses the server-only service role key. Do not make this table
+public or create client-access policies.
 
 ## Verify
 
