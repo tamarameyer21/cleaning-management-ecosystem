@@ -1,0 +1,4 @@
+[functions.make-server-fbe2fd26]
+enabled = true
+verify_jwt = false
+entrypoint = "./functions/server/index.tsx"
