@@ -998,3 +998,726 @@ function CleanerPerformance({
               .filter((entry) => entry.jobId === job.id && entry.memberId === cleanerId && entry.clockOut)
               .reduce((sum, entry) => sum + timeEntrySeconds(entry), 0);
             const benchmark = comparableAverageSeconds(workspace, job);
+            return (
+              <div key={job.id}>
+                <span><strong>{job.title}</strong><small>{job.type} · {readableDate(job.date)}</small></span>
+                <span><small>Your time</small><strong>{formatDuration(own)}</strong></span>
+                <span>
+                  <small>Historical benchmark</small>
+                  <strong>{benchmark.sampleSize ? formatDuration(benchmark.seconds) : "Not enough data"}</strong>
+                  <small>{benchmark.sampleSize} comparable jobs</small>
+                </span>
+              </div>
+            );
+          })}
+          {!jobs.length && <Empty title="No completed time entries yet" text="Your timed visits will appear here after clock-out." />}
+        </div>
+      </section>
+      <section className="portal-card">
+        <div className="portal-card-heading"><div><h2>Team feedback</h2><p>Client identities are minimized in this team view.</p></div></div>
+        <div className="feedback-list">
+          {workspace.feedback.map((item) => (
+            <div key={item.id}>
+              <Badge status={item.rating} />
+              <span>
+                <strong>{workspace.team.find((member) => member.id === item.memberId)?.name || "Cleaner"}</strong>
+                <small>{new Date(item.createdAt).toLocaleDateString()} · {item.note || "No written note"}</small>
+              </span>
+            </div>
+          ))}
+          {!workspace.feedback.length && <p className="form-hint">No client feedback has been submitted.</p>}
+        </div>
+      </section>
+    </>
+  );
+}
+
+function ClientRating({
+  workspace,
+  clientId,
+  jobId,
+  save,
+}: {
+  workspace: Workspace;
+  clientId: string;
+  jobId: string;
+  save: Save;
+}) {
+  const job = workspace.jobs.find((item) => item.id === jobId);
+  const crew = workspace.team.filter((member) => job && assignedIds(job).includes(member.id));
+  const existing = workspace.feedback.filter(
+    (item) => item.clientId === clientId && item.jobId === jobId,
+  );
+  const [rating, setRating] = useState<"Unhappy" | "Neutral" | "Happy" | "">("");
+  const [note, setNote] = useState("");
+  if (existing.length) {
+    return (
+      <div className="submitted-rating">
+        <strong>Your feedback</strong>
+        {existing.map((item) => (
+          <span key={item.id}>{item.rating} · {workspace.team.find((member) => member.id === item.memberId)?.name}{item.note ? ` — ${item.note}` : ""}</span>
+        ))}
+      </div>
+    );
+  }
+  return (
+    <form
+      className="client-rating"
+      onSubmit={async (event) => {
+        event.preventDefault();
+        if (!rating || !crew.length) return;
+        await save(
+          {
+            ...workspace,
+            feedback: [
+              ...workspace.feedback,
+              ...crew.map((member) => ({
+                id: crypto.randomUUID(),
+                clientId,
+                jobId,
+                memberId: member.id,
+                rating,
+                note: note.trim(),
+                createdAt: new Date().toISOString(),
+              })),
+            ],
+          },
+          "Thank you for your feedback",
+        );
+      }}
+    >
+      <strong>How did your clean go?</strong>
+      <div className="rating-options">
+        {[
+          ["Unhappy", "☹️"],
+          ["Neutral", "😐"],
+          ["Happy", "😊"],
+        ].map(([value, face]) => (
+          <button
+            type="button"
+            className={rating === value ? "selected" : ""}
+            onClick={() => setRating(value as typeof rating)}
+            key={value}
+          >
+            <span>{face}</span>{value}
+          </button>
+        ))}
+      </div>
+      <input value={note} onChange={(event) => setNote(event.target.value)} maxLength={500} placeholder="Optional note about your experience" />
+      <button className="button secondary" disabled={!rating}>Submit feedback</button>
+    </form>
+  );
+}
+
+function ClientTeam({ workspace, clientId }: { workspace: Workspace; clientId: string }) {
+  const [openId, setOpenId] = useState("");
+  if (!workspace.preferences.cleanerProfilesVisible) return null;
+  const memberIds = new Set(
+    workspace.jobs.filter((job) => job.clientId === clientId).flatMap(assignedIds),
+  );
+  const team = workspace.team.filter((member) => memberIds.has(member.id));
+  return (
+    <section className="portal-card">
+      <div className="portal-card-heading">
+        <div><h2>Cleaners who have served you</h2><p>Meet your cleaning team and view available tipping options.</p></div>
+      </div>
+      <div className="client-team-list">
+        {team.map((member) => (
+          <article key={member.id}>
+            <TeamPhoto member={member} size="large" />
+            <span><strong>{member.name}</strong><small>{member.bio || member.role}</small></span>
+            <button className="button secondary" onClick={() => setOpenId(openId === member.id ? "" : member.id)}>View profile</button>
+            {openId === member.id && (
+              <div>
+                <p>{member.bio || "This cleaner has not added a biography yet."}</p>
+                <small>{workspace.jobs.filter((job) => job.clientId === clientId && assignedIds(job).includes(member.id) && job.status === "Completed").length} completed visits for you</small>
+                {workspace.preferences.tippingMode?.includes("Direct") && member.tipMethods?.map((method) => (
+                  <a href={method.value.startsWith("http") ? method.value : undefined} target="_blank" rel="noreferrer" key={method.id}>
+                    Tip via {method.provider} · {method.label}
+                  </a>
+                ))}
+                {workspace.preferences.tippingMode?.includes("Direct") && (
+                  <small>Direct tips are paid outside Clenova and are not marked paid here.</small>
+                )}
+              </div>
+            )}
+          </article>
+        ))}
+        {!team.length && <p className="form-hint">Your cleaning team will appear after a cleaner is assigned.</p>}
+      </div>
+    </section>
+  );
+}
+
+function CleanerAvailability({
+  workspace,
+  cleanerId,
+  save,
+}: {
+  workspace: Workspace;
+  cleanerId: string;
+  save: Save;
+}) {
+  const member = workspace.team.find((item) => item.id === cleanerId);
+  const [start, setStart] = useState("");
+  const [end, setEnd] = useState("");
+  const [reason, setReason] = useState("");
+  const min = new Date(Date.now() + 7 * 86400000);
+  const minDate = min.toISOString().slice(0, 10);
+  return (
+    <section className="portal-card availability-request">
+      <div className="portal-card-heading">
+        <div>
+          <h2>Request time off</h2>
+          <p>
+            Cleaner requests must begin more than 7 days ahead. Admin can override closer dates.
+          </p>
+        </div>
+      </div>
+      <form
+        onSubmit={async (e) => {
+          e.preventDefault();
+          if (!member || start < minDate || end < start) return;
+          const requestId = crypto.randomUUID();
+          await save(
+            {
+              ...workspace,
+              availabilityRequests: [
+                ...workspace.availabilityRequests,
+                {
+                  id: requestId,
+                  memberId: member.id,
+                  kind: "Unavailable",
+                  start,
+                  end,
+                  reason,
+                  status: "Pending",
+                  createdAt: new Date().toISOString(),
+                },
+              ],
+              tasks: [
+                ...workspace.tasks,
+                {
+                  id: crypto.randomUUID(),
+                  title: `Review availability request from ${member.name}`,
+                  assigneeId: "",
+                  dueDate: today,
+                  status: "Open",
+                  notes: `${readableDate(start)} – ${readableDate(end)}${reason ? ` · ${reason}` : ""}`,
+                  relatedType: "availability",
+                  relatedId: requestId,
+                },
+              ],
+            },
+            "Time-off request submitted for approval",
+          );
+          setStart("");
+          setEnd("");
+          setReason("");
+        }}
+      >
+        <label>
+          From
+          <input
+            type="date"
+            min={minDate}
+            value={start}
+            onChange={(e) => setStart(e.target.value)}
+            required
+          />
+        </label>
+        <label>
+          Through
+          <input
+            type="date"
+            min={start || minDate}
+            value={end}
+            onChange={(e) => setEnd(e.target.value)}
+            required
+          />
+        </label>
+        <label>
+          Reason
+          <input
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            placeholder="Optional"
+          />
+        </label>
+        <button className="button primary">Request dates</button>
+      </form>
+      <div className="timeoff-list">
+        {workspace.availabilityRequests.filter((request) => request.memberId === cleanerId).map((range) => (
+          <div key={range.id}>
+            <Icon name="calendar" size={16} />
+            <span>
+              <strong>
+                {readableDate(range.start)} – {readableDate(range.end)}
+              </strong>
+              <small>{range.reason || "No reason added"} · Visible to admin</small>
+            </span>
+            <Badge status={range.status} />
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function ClientInvoices({ workspace, clientId }: { workspace: Workspace; clientId: string }) {
+  const [openId, setOpenId] = useState("");
+  const invoices = workspace.invoices.filter(
+    (invoice) =>
+      invoice.clientId === clientId ||
+      workspace.jobs.find((job) => job.id === invoice.jobId)?.clientId === clientId,
+  );
+  return (
+    <section className="portal-card">
+      <div className="portal-card-heading">
+        <div>
+          <h2>Invoices & payments</h2>
+          <p>Payment choices will appear when a payment provider is connected.</p>
+        </div>
+      </div>
+      <div className="portal-invoices">
+        {invoices.map((invoice) => {
+          const status = invoiceStatus(invoice, workspace.payments);
+          const payments = workspace.payments.filter((payment) => payment.invoiceId === invoice.id);
+          return <div key={invoice.id} className="portal-invoice-record">
+            <span>
+              <strong>{invoice.id}</strong>
+              <small>
+                {readableDate(invoice.date)} ·{" "}
+                {invoice.description ||
+                  workspace.jobs.find((job) => job.id === invoice.jobId)?.title}
+              </small>
+            </span>
+            <Badge status={status} />
+            <strong>{money(invoice.amount)}</strong>
+            <button className="button secondary" onClick={() => setOpenId(openId === invoice.id ? "" : invoice.id)}>
+              {openId === invoice.id ? "Hide details" : "View invoice"}
+            </button>
+            {openId === invoice.id && (
+              <div className="portal-invoice-detail">
+                <p>{invoice.description || "Cleaning service"}</p>
+                <strong>Balance {money(invoiceBalance(invoice, workspace.payments))}</strong>
+                {payments.map((payment) => (
+                  <small key={payment.id}>{readableDate(payment.date)} · {money(payment.amount)} · {payment.method} · {payment.status}</small>
+                ))}
+                {status !== "Paid" && (
+                  <button
+                    className="button primary"
+                    onClick={() => window.alert("Online payment requires a connected processor and hosted checkout. No payment was attempted.")}
+                  >
+                    Pay securely
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        })}
+        {!invoices.length && (
+          <Empty title="Nothing due" text="Invoices for your completed visits will appear here." />
+        )}
+      </div>
+      <div className="payment-method-preview">
+        {["Card", "ACH", "Check", "Venmo / Zelle"].map((method) => (
+          <span key={method}>
+            <Icon name={method === "Check" ? "file" : "dollar"} size={15} />
+            {method}
+          </span>
+        ))}
+      </div>
+      <p className="form-hint">
+        Card saving requires explicit client consent and provider-hosted fields. No card information
+        is collected in this test.
+      </p>
+    </section>
+  );
+}
+
+export function PipelineView({
+  type,
+  workspace,
+  save,
+}: {
+  type: "Pipeline" | "Talent" | "Tasks";
+  workspace: Workspace;
+  save: Save;
+}) {
+  const [showAdd, setShowAdd] = useState(false);
+  if (type === "Pipeline")
+    return (
+      <section className="card pipeline-page">
+        <div className="list-toolbar">
+          <div>
+            <h2>
+              Client pipeline <span className="count">{workspace.requests.length}</span>
+            </h2>
+            <p className="muted">Request → Quote → Job → Invoice → Closed</p>
+          </div>
+          <button className="button primary" onClick={() => setShowAdd(!showAdd)}>
+            <Icon name="plus" size={15} />
+            New request
+          </button>
+        </div>
+        {showAdd && (
+          <RequestForm workspace={workspace} save={save} done={() => setShowAdd(false)} />
+        )}
+        <div className="pipeline-board">
+          {["Request", "Quote", "Job", "Invoice", "Closed"].map((status) => (
+            <section key={status}>
+              <header>
+                <strong>{status}</strong>
+                <span>{workspace.requests.filter((r) => r.status === status).length}</span>
+              </header>
+              {workspace.requests
+                .filter((r) => r.status === status)
+                .map((request) => (
+                  <article key={request.id}>
+                    <span className="source-tag">{request.source}</span>
+                    <h3>{request.clientName}</h3>
+                    <p>{request.service}</p>
+                    <small>
+                      {workspace.team.find((m) => m.id === request.assigneeId)?.name ||
+                        "Unassigned"}{" "}
+                      · {readableDate(request.createdAt)}
+                    </small>
+                    <select
+                      value={request.status}
+                      onChange={(e) =>
+                        save(
+                          {
+                            ...workspace,
+                            requests: workspace.requests.map((r) =>
+                              r.id === request.id ? { ...r, status: e.target.value } : r,
+                            ),
+                          },
+                          "Request moved",
+                        )
+                      }
+                    >
+                      {["Request", "Quote", "Job", "Invoice", "Closed"].map((v) => (
+                        <option key={v}>{v}</option>
+                      ))}
+                    </select>
+                  </article>
+                ))}
+            </section>
+          ))}
+        </div>
+        <div className="post-sale-tracking">
+          <h3>After the sale</h3>
+          {["5-star Google review received", "Thank-you letter mailed", "6-month happy call"].map(
+            (item) => (
+              <span key={item}>
+                <input type="checkbox" />
+                {item}
+              </span>
+            ),
+          )}
+        </div>
+      </section>
+    );
+  if (type === "Tasks")
+    return (
+      <section className="card pipeline-page">
+        <div className="list-toolbar">
+          <h2>
+            Tasks <span className="count">{workspace.tasks.length}</span>
+          </h2>
+          <button className="button primary" onClick={() => setShowAdd(!showAdd)}>
+            <Icon name="plus" size={15} />
+            New task
+          </button>
+        </div>
+        {showAdd && <TaskForm workspace={workspace} save={save} done={() => setShowAdd(false)} />}
+        <div className="task-register">
+          {workspace.tasks.map((task) => (
+            <label key={task.id}>
+              <input
+                type="checkbox"
+                checked={task.status === "Completed"}
+                onChange={(e) =>
+                  save(
+                    {
+                      ...workspace,
+                      tasks: workspace.tasks.map((t) =>
+                        t.id === task.id
+                          ? { ...t, status: e.target.checked ? "Completed" : "Open" }
+                          : t,
+                      ),
+                    },
+                    "Task updated",
+                  )
+                }
+              />
+              <span>
+                <strong>{task.title}</strong>
+                <small>
+                  {task.dueDate ? `Due ${readableDate(task.dueDate)}` : "No due date"} ·{" "}
+                  {workspace.team.find((m) => m.id === task.assigneeId)?.name || "Admin"}
+                </small>
+              </span>
+              <Badge status={task.status} />
+            </label>
+          ))}
+        </div>
+      </section>
+    );
+  return (
+    <section className="card pipeline-page">
+      <div className="list-toolbar">
+        <div>
+          <h2>
+            Talent pool <span className="count">{workspace.talent.length}</span>
+          </h2>
+          <p className="muted">Google Forms, Indeed, and manual entry · imports not connected</p>
+        </div>
+        <button className="button primary" onClick={() => setShowAdd(!showAdd)}>
+          <Icon name="plus" size={15} />
+          Add talent
+        </button>
+      </div>
+      {showAdd && <TalentForm workspace={workspace} save={save} done={() => setShowAdd(false)} />}
+      <div className="table-scroll">
+        <table className="data-table">
+          <thead>
+            <tr>
+              <th>Candidate</th>
+              <th>Source</th>
+              <th>Status</th>
+              <th>Outcome / notes</th>
+            </tr>
+          </thead>
+          <tbody>
+            {workspace.talent.map((person) => (
+              <tr key={person.id}>
+                <td>
+                  <strong>{person.name}</strong>
+                  <small>
+                    {person.email} · {person.phone}
+                  </small>
+                </td>
+                <td>
+                  <a
+                    className="table-client-link"
+                    href={person.sourceUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    {person.source}
+                    <Icon name="up" size={11} />
+                  </a>
+                </td>
+                <td>
+                  <select
+                    value={person.status}
+                    onChange={(e) =>
+                      save(
+                        {
+                          ...workspace,
+                          talent: workspace.talent.map((t) =>
+                            t.id === person.id ? { ...t, status: e.target.value } : t,
+                          ),
+                        },
+                        "Talent status updated",
+                      )
+                    }
+                  >
+                    {[
+                      "New Talent",
+                      "Under review",
+                      "Interviewed",
+                      "Not selected",
+                      "Keep in touch",
+                      "Hired",
+                    ].map((v) => (
+                      <option key={v}>{v}</option>
+                    ))}
+                  </select>
+                </td>
+                <td>
+                  <input
+                    value={person.reason || person.notes}
+                    onChange={(e) =>
+                      save(
+                        {
+                          ...workspace,
+                          talent: workspace.talent.map((t) =>
+                            t.id === person.id ? { ...t, reason: e.target.value } : t,
+                          ),
+                        },
+                        "Talent notes updated",
+                      )
+                    }
+                    placeholder="Reason or special notes"
+                  />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
+
+function RequestForm({
+  workspace,
+  save,
+  done,
+}: {
+  workspace: Workspace;
+  save: Save;
+  done: () => void;
+}) {
+  return (
+    <form
+      className="inline-create-form"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        const f = new FormData(e.currentTarget);
+        const request: RequestLead = {
+          id: crypto.randomUUID(),
+          clientName: String(f.get("name")),
+          email: String(f.get("email")),
+          phone: String(f.get("phone")),
+          source: String(f.get("source")),
+          service: String(f.get("service")),
+          status: "Request",
+          assigneeId: String(f.get("assignee")),
+          createdAt: today,
+          notes: String(f.get("notes")),
+        };
+        const task: Task = {
+          id: crypto.randomUUID(),
+          title: `Follow up with ${request.clientName}`,
+          assigneeId: request.assigneeId,
+          dueDate: today,
+          status: "Open",
+          notes: "Automatically created from request",
+          relatedType: "request",
+          relatedId: request.id,
+        };
+        if (
+          await save(
+            {
+              ...workspace,
+              requests: [...workspace.requests, request],
+              tasks: [...workspace.tasks, task],
+            },
+            "Request and follow-up task created",
+          )
+        )
+          done();
+      }}
+    >
+      <input name="name" required placeholder="Client name" />
+      <input name="email" type="email" placeholder="Email" />
+      <input name="phone" placeholder="Phone" />
+      <select name="source">
+        <option>Website form</option>
+        <option>Thumbtack</option>
+        <option>Manual</option>
+      </select>
+      <input name="service" required placeholder="Requested service" />
+      <select name="assignee">
+        <option value="">Admin</option>
+        {workspace.team.map((m) => (
+          <option value={m.id} key={m.id}>
+            {m.name}
+          </option>
+        ))}
+      </select>
+      <input name="notes" placeholder="Notes" />
+      <button className="button primary">Create request</button>
+    </form>
+  );
+}
+function TaskForm({
+  workspace,
+  save,
+  done,
+}: {
+  workspace: Workspace;
+  save: Save;
+  done: () => void;
+}) {
+  return (
+    <form
+      className="inline-create-form"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        const f = new FormData(e.currentTarget);
+        const task: Task = {
+          id: crypto.randomUUID(),
+          title: String(f.get("title")),
+          assigneeId: String(f.get("assignee")),
+          dueDate: String(f.get("due")),
+          status: "Open",
+          notes: String(f.get("notes")),
+        };
+        if (await save({ ...workspace, tasks: [...workspace.tasks, task] }, "Task created")) done();
+      }}
+    >
+      <input name="title" required placeholder="Task to complete" />
+      <select name="assignee">
+        <option value="">Admin</option>
+        {workspace.team.map((m) => (
+          <option value={m.id} key={m.id}>
+            {m.name}
+          </option>
+        ))}
+      </select>
+      <input name="due" type="date" />
+      <input name="notes" placeholder="Notes" />
+      <button className="button primary">Create task</button>
+    </form>
+  );
+}
+function TalentForm({
+  workspace,
+  save,
+  done,
+}: {
+  workspace: Workspace;
+  save: Save;
+  done: () => void;
+}) {
+  return (
+    <form
+      className="inline-create-form"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        const f = new FormData(e.currentTarget);
+        const person: Talent = {
+          id: crypto.randomUUID(),
+          name: String(f.get("name")),
+          email: String(f.get("email")),
+          phone: String(f.get("phone")),
+          source: String(f.get("source")),
+          sourceUrl: String(f.get("url")),
+          status: "New Talent",
+          reason: "",
+          notes: String(f.get("notes")),
+        };
+        if (await save({ ...workspace, talent: [...workspace.talent, person] }, "Talent added"))
+          done();
+      }}
+    >
+      <input name="name" required placeholder="Full name" />
+      <input name="email" type="email" placeholder="Email" />
+      <input name="phone" placeholder="Phone" />
+      <select name="source">
+        <option>Website form</option>
+        <option>Indeed</option>
+        <option>Google Form</option>
+        <option>Manual</option>
+      </select>
+      <input name="url" type="url" placeholder="Source link" />
+      <input name="notes" placeholder="Notes" />
+      <button className="button primary">Add talent</button>
+    </form>
+  );
+}

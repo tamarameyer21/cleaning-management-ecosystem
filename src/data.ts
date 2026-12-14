@@ -998,3 +998,54 @@ export function completeVisit(workspace: Workspace, id: string, now = Date.now()
         description: job.title,
       },
     ];
+  }
+  return next;
+}
+export function actionLabels(workspace: Workspace, job: Job): string[] {
+  return [
+    job.task && !job.taskDone ? "Task due" : "",
+    job.request ? "Client request" : "",
+    job.notes ? "Notes" : "",
+    ["Completed", "Closed"].includes(job.status) && !workspace.invoices.some((i) => i.jobId === job.id)
+      ? "Needs invoice"
+      : "",
+    !job.date ? "Needs scheduling" : "",
+  ].filter(Boolean);
+}
+export function adminAlerts(workspace: Workspace, now = Date.now()) {
+  const alerts: { jobId: string; message: string }[] = [];
+  for (const job of workspace.jobs) {
+    if (["Completed", "Cancelled"].includes(job.status)) continue;
+    const elapsed =
+      (job.elapsedSeconds || 0) + (job.startedAt ? Math.max(0, (now - job.startedAt) / 1000) : 0);
+    if (job.startedAt && elapsed > job.duration * 3600)
+      alerts.push({
+        jobId: job.id,
+        message: `${job.title}: timer is past the estimated duration.`,
+      });
+    if (!job.date) continue;
+    const arrival = new Date(`${job.date}T${job.time}:00`).getTime();
+    for (const member of workspace.team.filter((m) => assignedIds(job).includes(m.id))) {
+      if (!member.morningConfirmation || job.confirmedMemberIds?.includes(member.id)) continue;
+      if (
+        now >= arrival - (member.confirmMinutes ?? 60) * 60000 &&
+        now < arrival + job.duration * 3600000
+      ) {
+        alerts.push({ jobId: job.id, message: `${member.name} has not confirmed ${job.title}.` });
+      }
+    }
+  }
+  const endingJobs = workspace.jobs.filter((job) =>
+    job.scheduleEndDate && !["Closed", "Cancelled"].includes(job.status));
+  for (const series of new Map(endingJobs.map((job) => [groupId(job), job])).values()) {
+    if (!series.scheduleEndDate || series.closedAt) continue;
+    const days = (Date.parse(series.scheduleEndDate) - Date.parse(dateKey(new Date(now)))) / 86400000;
+    if (days >= 0 && days <= 30) {
+      alerts.push({
+        jobId: series.id,
+        message: `${series.title} is scheduled to end in ${days} day${days === 1 ? "" : "s"}.`,
+      });
+    }
+  }
+  return alerts;
+}

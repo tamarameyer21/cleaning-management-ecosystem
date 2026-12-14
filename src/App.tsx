@@ -998,3 +998,874 @@ export default function App() {
                                 .map((p) => p.address + " " + p.name)
                                 .join(" ")}`
                                 .toLowerCase()
+                                .includes(query.toLowerCase()),
+                            )
+                            .map((client) => (
+                              <tr
+                                key={client.id}
+                                onClick={() => {
+                                  setSelectedClient(client);
+                                  setModal("client");
+                                }}
+                                tabIndex={0}
+                                onKeyDown={(e) => {
+                                  if (e.key === "Enter") {
+                                    setSelectedClient(client);
+                                    setModal("client");
+                                  }
+                                }}
+                              >
+                                <td>
+                                  <div className="assigned">
+                                    <Avatar name={client.name} />
+                                    <strong>{client.name}</strong>
+                                  </div>
+                                </td>
+                                <td>
+                                  <span className="property-address">
+                                    {
+                                      workspace.properties.filter((p) => p.clientId === client.id)
+                                        .length
+                                    }{" "}
+                                    properties
+                                  </span>
+                                  <small>
+                                    {workspace.properties.find((p) => p.clientId === client.id)
+                                      ?.address || "Add a property"}
+                                  </small>
+                                </td>
+                                <td>
+                                  <span className="type-label">
+                                    {[
+                                      ...new Set(
+                                        workspace.properties
+                                          .filter((p) => p.clientId === client.id)
+                                          .map((p) => p.type),
+                                      ),
+                                    ].join(", ") || "Not set"}
+                                  </span>
+                                </td>
+                                <td>
+                                  {workspace.jobs.filter((j) => j.clientId === client.id).length}
+                                </td>
+                                <td>
+                                  <span className="muted">
+                                    {client.email || client.phone || "Not added"}
+                                  </span>
+                                </td>
+                                <td>
+                                  <Icon name="chevron" size={15} />
+                                </td>
+                              </tr>
+                            ))}
+                        </tbody>
+                      </table>
+                      {query &&
+                        !workspace.clients.some((c) =>
+                          `${c.name} ${c.email} ${workspace.properties
+                            .filter((p) => p.clientId === c.id)
+                            .map((p) => p.address + " " + p.name)
+                            .join(" ")}`
+                            .toLowerCase()
+                            .includes(query.toLowerCase()),
+                        ) && (
+                          <Empty
+                            title="No matching clients"
+                            text="Try searching for a different name or property."
+                          />
+                        )}
+                    </div>
+                  ) : (
+                    <Empty
+                      title="Your first client is a fresh start"
+                      text="Keep contacts, property details, and cleaning notes together."
+                      action={
+                        <button className="button primary" onClick={() => setModal("client")}>
+                          Add your first client
+                        </button>
+                      }
+                    />
+                  )}
+                </section>
+              )}
+              {page === "Team" && (
+                <>
+                  <div className="info-strip">
+                    <Icon name="users" size={19} />
+                    <div>
+                      <strong>A place for everyone on your team.</strong>
+                      <span>
+                        These are assignment profiles. Team invitations and shared account access
+                        are not enabled yet.
+                      </span>
+                    </div>
+                  </div>
+                  <div className="team-grid">
+                    {workspace.team.map((member) => (
+                      <section className="card member-card" key={member.id}>
+                        <div className="member-top">
+                          <Avatar name={member.name} color={member.color} />
+                          <span className="type-label">🐸 Neat Freak</span>
+                        </div>
+                        <button
+                          className="member-profile-title"
+                          onClick={() => setModal(`member:${member.id}`)}
+                        >
+                          <h2>{member.name}</h2>
+                          <Icon name="chevron" size={14} />
+                        </button>
+                        <p>{member.role}</p>
+                        <button
+                          className="text-button member-edit-link"
+                          onClick={() => setModal(`member:${member.id}`)}
+                        >
+                          Edit profile & availability
+                          <Icon name="calendar" size={12} />
+                        </button>
+                        {!!member.unavailable?.length && (
+                          <span className="unavailable-label">
+                            {member.unavailable.length} unavailable date ranges
+                          </span>
+                        )}
+                        <div className="member-stats">
+                          <span>
+                            <strong>
+                              {
+                                workspace.jobs.filter(
+                                  (j) => assignedIds(j).includes(member.id) && j.date === today,
+                                ).length
+                              }
+                            </strong>
+                            Visits today
+                          </span>
+                          <span>
+                            <strong>
+                              {
+                                workspace.jobs.filter(
+                                  (j) =>
+                                    assignedIds(j).includes(member.id) && j.status === "Completed",
+                                ).length
+                              }
+                            </strong>
+                            Completed jobs
+                          </span>
+                        </div>
+                        <button
+                          className="button secondary"
+                          onClick={() => {
+                            navigate("Schedule");
+                            setTeamFilter(member.id);
+                          }}
+                        >
+                          View schedule
+                          <Icon name="arrow" size={15} />
+                        </button>
+                      </section>
+                    ))}
+                    {!workspace.team.length && (
+                      <section className="card">
+                        <Empty
+                          title="Meet your future team"
+                          text="Add cleaner profiles and give every job a clear owner."
+                          action={
+                            <button className="button primary" onClick={() => setModal("member")}>
+                              Add team member
+                            </button>
+                          }
+                        />
+                      </section>
+                    )}
+                  </div>
+                </>
+              )}
+              {page === "Operations" && (
+                <OperationsView workspace={workspace} save={commit} />
+              )}
+              {page === "Tasks" && (
+                <PipelineView type="Tasks" workspace={workspace} save={commit} />
+              )}
+              {page === "Pipeline" && (
+                <PipelineView type="Pipeline" workspace={workspace} save={commit} />
+              )}
+              {page === "Talent" && (
+                <PipelineView type="Talent" workspace={workspace} save={commit} />
+              )}
+              {page === "Quotes" && (
+                <section className="card">
+                  <div className="list-toolbar">
+                    <h2>
+                      Quote drafts <span className="count">{workspace.quotes.length}</span>
+                    </h2>
+                    <div className="quote-filters">
+                      <select value={filter} onChange={(e) => setFilter(e.target.value)}>
+                        <option value="All jobs">All statuses</option>
+                        {["Draft", "Sent", "Viewed", "Approved", "Declined"].map((value) => (
+                          <option key={value}>{value}</option>
+                        ))}
+                      </select>
+                      <select value={teamFilter} onChange={(e) => setTeamFilter(e.target.value)}>
+                        <option value="all">All salespeople</option>
+                        {workspace.team.map((member) => (
+                          <option value={member.id} key={member.id}>
+                            {member.name}
+                          </option>
+                        ))}
+                      </select>
+                      <input
+                        type="date"
+                        value={quoteDate}
+                        onChange={(e) => setQuoteDate(e.target.value)}
+                        aria-label="Filter quotes by date"
+                      />
+                    </div>
+                  </div>
+                  {workspace.quotes.length ? (
+                    <div className="table-scroll">
+                      <table className="data-table">
+                        <thead>
+                          <tr>
+                            <th>Quote</th>
+                            <th>Client</th>
+                            <th>Date</th>
+                            <th>Amount</th>
+                            <th>Status</th>
+                            <th />
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {workspace.quotes
+                            .filter(
+                              (q) =>
+                                (filter === "All jobs" || q.status === filter) &&
+                                (teamFilter === "all" || q.salespersonId === teamFilter) &&
+                                (!quoteDate || q.date === quoteDate),
+                            )
+                            .map((q) => (
+                              <tr key={q.id}>
+                                <td>
+                                  <strong>{q.title}</strong>
+                                  <small>{q.id}</small>
+                                </td>
+                                <td>
+                                  <button
+                                    className="table-client-link"
+                                    onClick={() => openClient(q.clientId)}
+                                  >
+                                    {workspace.clients.find((c) => c.id === q.clientId)?.name}
+                                  </button>
+                                </td>
+                                <td>{readableDate(q.date)}</td>
+                                <td>{money(q.amount)}</td>
+                                <td>
+                                  <Badge status={q.status} />
+                                </td>
+                                <td>
+                                  <button
+                                    className="button secondary small-button"
+                                    onClick={() => setModal(`quote:${q.id}`)}
+                                  >
+                                    Edit quote
+                                  </button>
+                                </td>
+                              </tr>
+                            ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  ) : (
+                    <Empty
+                      title="Your next great relationship starts with a quote"
+                      text="Create a quote draft with a clear service description and price."
+                      action={
+                        <button className="button primary" onClick={() => setModal("quote")}>
+                          New quote
+                        </button>
+                      }
+                    />
+                  )}
+                </section>
+              )}
+              {page === "Invoices" && (
+                <>
+                  <div className="info-strip">
+                    <Icon name="file" size={19} />
+                    <div>
+                      <strong>Your billing foundation, without the guesswork.</strong>
+                      <span>
+                        Create and download invoice drafts. Sending invoices and collecting payments
+                        require a payment-provider integration.
+                      </span>
+                    </div>
+                  </div>
+                  <section className="card">
+                    <div className="list-toolbar">
+                      <h2>
+                        Invoice drafts <span className="count">{workspace.invoices.length}</span>
+                      </h2>
+                      <span className="muted">
+                        Total {money(workspace.invoices.reduce((a, i) => a + i.amount, 0))}
+                      </span>
+                    </div>
+                    {workspace.invoices.length ? (
+                      <div className="table-scroll">
+                        <table className="data-table">
+                          <thead>
+                            <tr>
+                              <th>Invoice</th>
+                              <th>Client & job</th>
+                              <th>Created</th>
+                              <th>Status</th>
+                              <th className="text-right">Amount</th>
+                              <th />
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {workspace.invoices.map((invoice) => {
+                              const job = workspace.jobs.find((j) => j.id === invoice.jobId);
+                              return (
+                                <tr key={invoice.id}>
+                                  <td>
+                                    <strong>{invoice.id}</strong>
+                                  </td>
+                                  <td>
+                                    <button
+                                      className="table-client-link"
+                                      onClick={() =>
+                                        openClient(invoice.clientId || job?.clientId || "")
+                                      }
+                                    >
+                                      {workspace.clients.find(
+                                        (c) => c.id === (invoice.clientId || job?.clientId),
+                                      )?.name || "Client"}
+                                    </button>
+                                    <small>{invoice.description || job?.title}</small>
+                                  </td>
+                                  <td>{readableDate(invoice.date)}</td>
+                                  <td>
+                                    <Badge status="Draft" />
+                                  </td>
+                                  <td className="amount text-right">{money(invoice.amount)}</td>
+                                  <td>
+                                    <button
+                                      className="button secondary small-button"
+                                      onClick={() => setModal(`invoice:${invoice.id}`)}
+                                    >
+                                      Edit
+                                    </button>{" "}
+                                    <button
+                                      className="button secondary small-button"
+                                      onClick={() => {
+                                        const content = `${workspace.company}\nINVOICE DRAFT — ${invoice.id}\nNot sent. No payment requested.\n\nDate: ${readableDate(invoice.date)}\nClient: ${workspace.clients.find((c) => c.id === (invoice.clientId || job?.clientId))?.name || ""}\nService: ${invoice.description || job?.title || ""}\nService date: ${job?.date}\n\nTotal: ${money(invoice.amount)}\n`;
+                                        const url = URL.createObjectURL(
+                                          new Blob([content], { type: "text/plain" }),
+                                        );
+                                        const a = document.createElement("a");
+                                        a.href = url;
+                                        a.download = `${invoice.id}-draft.txt`;
+                                        a.click();
+                                        URL.revokeObjectURL(url);
+                                      }}
+                                    >
+                                      Download
+                                    </button>
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    ) : (
+                      <Empty
+                        title="Good work deserves a clear invoice"
+                        text="Complete a job, then turn it into an invoice draft."
+                      />
+                    )}
+                  </section>
+                </>
+              )}
+              {page === "Marketplace" && (
+                <section className="card roadmap-card">
+                  <span className="roadmap-icon">
+                    <Icon name="spark" size={32} />
+                  </span>
+                  <span className="little-label">PHASE 3 · COMING LATER</span>
+                  <h2>
+                    More of the right jobs.
+                    <br />
+                    Less chasing them.
+                  </h2>
+                  <p>
+                    A future marketplace for residential, vacation rental, commercial, and
+                    post-construction work—with service areas, eligibility tiers, and verification.
+                  </p>
+                  <div className="roadmap-features">
+                    {[
+                      [
+                        "shield",
+                        "Verified businesses",
+                        "Document review and background-check integrations.",
+                      ],
+                      [
+                        "pin",
+                        "Local opportunities",
+                        "Leads matched to your services and coverage area.",
+                      ],
+                      [
+                        "spark",
+                        "A reputation you earn",
+                        "Ratings tied to completed, in-app paid jobs.",
+                      ],
+                    ].map(([icon, title, text]) => (
+                      <div key={title}>
+                        <Icon name={icon} size={23} />
+                        <h3>{title}</h3>
+                        <p>{text}</p>
+                      </div>
+                    ))}
+                  </div>
+                  <span className="roadmap-note">
+                    No subscriptions, verification checks, or lead fees are active.
+                  </span>
+                </section>
+              )}
+              {page === "Settings" && (
+                <div className="settings-grid">
+                  <AutomationSettings
+                    key={workspace.preferences.displayName + workspace.preferences.billingMode}
+                    workspace={workspace}
+                    save={commit}
+                    saving={saving}
+                  />
+                  <section className="card settings-card">
+                    <h2>Your business</h2>
+                    <p>The name your workspace runs on.</p>
+                    <form
+                      onSubmit={async (e) => {
+                        e.preventDefault();
+                        await commit(
+                          { ...workspace, company: company.trim() },
+                          "Business details updated",
+                        );
+                      }}
+                    >
+                      <label>
+                        Business name
+                        <input
+                          required
+                          value={company}
+                          maxLength={80}
+                          onChange={(e) => setCompany(e.target.value)}
+                        />
+                      </label>
+                      <button className="button primary" disabled={saving}>
+                        Save changes
+                      </button>
+                    </form>
+                  </section>
+                  <section className="card settings-card">
+                    <h2>Workspace & account</h2>
+                    <p>
+                      {session
+                        ? `Signed in as ${session.user.email}`
+                        : "You’re in the sample workspace. Changes here are temporary."}
+                    </p>
+                    <span className="connection">
+                      <i />
+                      Supabase backend connected
+                    </span>
+                    {!session ? (
+                      <button className="button primary" onClick={() => setModal("auth")}>
+                        Create your workspace
+                        <Icon name="arrow" size={16} />
+                      </button>
+                    ) : (
+                      <p className="settings-detail">
+                        Client, job, team, and invoice records are saved to your account. Multi-user
+                        access and team invitations are next—not active yet.
+                      </p>
+                    )}
+                  </section>
+                  <section className="card settings-card integrations-card">
+                    <h2>What’s next</h2>
+                    <p>A focused foundation, with room to grow.</p>
+                    {[
+                      ["Payments", "Not connected · provider setup required"],
+                      [
+                        "Airbnb, Vrbo & Hospitable",
+                        "Not connected · manual turnover fields available",
+                      ],
+                      [
+                        "Email, SMS & masked calling",
+                        "Not connected · provider and scheduled workers required",
+                      ],
+                      [
+                        "Cleaner login & self-service",
+                        "Not active · server-enforced roles and invitations required",
+                      ],
+                      ["Background checks & ID verification", "Phase 3 · not connected"],
+                    ].map(([name, detail]) => (
+                      <div className="integration-row" key={name}>
+                        <span className="subtle-icon">
+                          <Icon
+                            name={
+                              name === "Payments"
+                                ? "dollar"
+                                : name.startsWith("Airbnb")
+                                  ? "home"
+                                  : "shield"
+                            }
+                            size={19}
+                          />
+                        </span>
+                        <span>
+                          <strong>{name}</strong>
+                          <small>{detail}</small>
+                        </span>
+                        <span className="type-label">Planned</span>
+                      </div>
+                    ))}
+                    <small className="privacy-note">
+                      Do not upload IDs, tax identifiers, insurance, or other sensitive documents in
+                      this prototype.
+                    </small>
+                  </section>
+                </div>
+              )}
+            </>
+          )}
+          <footer className="app-footer">
+            <span className="footer-brand">tidy.</span>
+            <span>A little more organized. A lot more possible.</span>
+            <span>Made for the people who make it shine.</span>
+          </footer>
+        </main>
+      </div>
+      {notice && (
+        <div className={`toast ${notice.startsWith("Not saved") ? "error" : ""}`} role="status">
+          <Icon name={notice.startsWith("Not saved") ? "help" : "circleCheck"} size={19} />
+          {notice}
+          <button
+            className="icon-button"
+            onClick={() => setNotice("")}
+            aria-label="Dismiss notification"
+          >
+            <Icon name="close" size={16} />
+          </button>
+        </div>
+      )}
+      {modal === "auth" && (
+        <AuthModal
+          close={closeModal}
+          signedIn={(value) => {
+            setSession(value);
+            closeModal();
+          }}
+        />
+      )}
+      {modal === "pickVisitJob" && (
+        <Modal title="Add a job visit" subtitle="Choose the job this visit belongs to." close={closeModal}>
+          <form className="form" onSubmit={(event) => {
+            event.preventDefault();
+            const id = new FormData(event.currentTarget).get("job");
+            if (id) setModal(`visit:${id}`);
+          }}>
+            <label>
+              Existing job
+              <select name="job" required defaultValue="">
+                <option value="" disabled>Choose a job</option>
+                {[...new Map(workspace.jobs
+                  .filter((job) => !["Closed", "Cancelled"].includes(job.status))
+                  .map((job) => [groupId(job), job])).values()].map((job) => (
+                  <option value={job.id} key={job.id}>
+                    {job.number} · {job.title} · {clientFor(job)?.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button className="button primary">Continue to visit details</button>
+          </form>
+        </Modal>
+      )}
+      {(modal?.startsWith("job") || modal?.startsWith("edit:") || modal?.startsWith("visit:")) && (
+        <JobEditor
+          workspace={workspace}
+          job={
+            modal.startsWith("edit:")
+              ? workspace.jobs.find((j) => j.id === modal.split(":")[1])
+              : undefined
+          }
+          template={
+            modal.startsWith("visit:")
+              ? (() => {
+                  const selected = workspace.jobs.find((j) => j.id === modal.split(":")[1]);
+                  if (!selected) return undefined;
+                  return workspace.jobs
+                    .filter((j) => groupId(j) === groupId(selected) && j.date &&
+                      !["Cancelled", "Closed", "Skipped"].includes(j.status))
+                    .sort((a, b) => `${b.date}${b.time}`.localeCompare(`${a.date}${a.time}`))[0] || selected;
+                })()
+              : undefined
+          }
+          date={modal.startsWith("job:") ? modal.slice(4) : today}
+          saving={saving}
+          close={closeModal}
+          save={commit}
+          onClient={() => setModal("client")}
+        />
+      )}
+      {modal === "client" && (
+        <ClientEditor
+          workspace={workspace}
+          client={
+            selectedClient ? workspace.clients.find((c) => c.id === selectedClient.id) : undefined
+          }
+          close={closeModal}
+          saving={saving}
+          save={commit}
+          openJob={(id) => {
+            closeModal();
+            setSelectedJob(id);
+          }}
+          openDocument={(kind, id) => setModal(`${kind}:${id}`)}
+          createInvoice={(clientId) => setModal(`invoiceClient:${clientId}`)}
+        />
+      )}
+      {modal?.startsWith("member") && (
+        <MemberEditor
+          workspace={workspace}
+          member={workspace.team.find((m) => m.id === modal.split(":")[1])}
+          close={closeModal}
+          saving={saving}
+          save={commit}
+        />
+      )}
+      {(modal?.startsWith("invoice") || modal?.startsWith("quote")) && (
+        <DocumentEditor
+          workspace={workspace}
+          kind={modal.startsWith("quote") ? "quote" : "invoice"}
+          initialJobId={modal.startsWith("invoiceFor:") ? modal.split(":")[1] : undefined}
+          initialClientId={modal.startsWith("invoiceClient:") ? modal.split(":")[1] : undefined}
+          existing={
+            modal.startsWith("quote")
+              ? workspace.quotes.find((q) => q.id === modal.split(":")[1])
+              : workspace.invoices.find((i) => i.id === modal.split(":")[1])
+          }
+          save={commit}
+          saving={saving}
+          close={closeModal}
+        />
+      )}
+      {detailJob && (
+        <VisitEditor
+          job={detailJob}
+          workspace={workspace}
+          save={commit}
+          saving={saving}
+          close={closeModal}
+          openClient={openClient}
+          invoice={() => {
+            setSelectedJob(null);
+            setModal(`invoiceFor:${detailJob.id}`);
+          }}
+        />
+      )}
+      {modal === "help" && (
+        <Modal
+          title="A fresh start, in a few steps."
+          subtitle="Your cleaner CRM · Phase 1 foundation"
+          close={closeModal}
+        >
+          <div className="help-content">
+            {[
+              [
+                "01",
+                "Make it yours",
+                "Create an account to start a private, saved workspace. Sample data won’t be copied.",
+              ],
+              [
+                "02",
+                "Bring your people together",
+                "Add clients with property notes, then add your cleaner assignment profiles.",
+              ],
+              [
+                "03",
+                "Put your first clean on the calendar",
+                "Schedule a job, choose a cleaner, and set the price.",
+              ],
+              [
+                "04",
+                "Keep the work moving",
+                "Start the timer, complete the visit, and create an invoice draft.",
+              ],
+            ].map(([n, title, text]) => (
+              <div className="help-step" key={n}>
+                <span>{n}</span>
+                <div>
+                  <h3>{title}</h3>
+                  <p>{text}</p>
+                </div>
+              </div>
+            ))}
+            <div className="info-strip">
+              <Icon name="shield" size={18} />
+              <span>
+                This is a working CRM foundation, not a production-ready system for sensitive
+                documents, payments, or multi-user team access.
+              </span>
+            </div>
+          </div>
+        </Modal>
+      )}
+      {modal === "notifications" && (
+        <Modal
+          title="On your radar"
+          subtitle="In-app alerts & today’s upcoming visits · no email or push delivery"
+          close={closeModal}
+        >
+          <div className="reminders">
+            {alerts.map((alert, index) => (
+              <button
+                key={`${alert.jobId}-${index}`}
+                onClick={() => {
+                  setModal(null);
+                  setSelectedJob(alert.jobId);
+                }}
+              >
+                <span className="subtle-icon">
+                  <Icon name="bell" size={18} />
+                </span>
+                <span>
+                  <strong>{alert.message}</strong>
+                  <small>Needs admin attention</small>
+                </span>
+                <Icon name="chevron" size={15} />
+              </button>
+            ))}
+            {jobsToday
+              .filter((j) => j.status === "Scheduled")
+              .map((job) => (
+                <button
+                  key={job.id}
+                  onClick={() => {
+                    setModal(null);
+                    setSelectedJob(job.id);
+                  }}
+                >
+                  <span className="subtle-icon">
+                    <Icon name="calendar" size={19} />
+                  </span>
+                  <span>
+                    <strong>{job.title}</strong>
+                    <small>
+                      {timeLabel(job.time)} · {clientFor(job)?.name}
+                    </small>
+                  </span>
+                  <Icon name="chevron" size={16} />
+                </button>
+              ))}
+            {!jobsToday.some((j) => j.status === "Scheduled") && (
+              <Empty title="You’re all caught up" text="No more scheduled jobs today." />
+            )}
+          </div>
+        </Modal>
+      )}
+    </div>
+  );
+}
+
+function AuthModal({ close, signedIn }: { close: () => void; signedIn: (s: Session) => void }) {
+  const [signup, setSignup] = useState(true),
+    [error, setError] = useState(""),
+    [message, setMessage] = useState(""),
+    [busy, setBusy] = useState(false);
+  return (
+    <Modal
+      title={signup ? "A fresh start for your business." : "Welcome back."}
+      subtitle={
+        signup
+          ? "Create your own workspace. Keep your clients and jobs in sync."
+          : "Sign in to open your saved workspace."
+      }
+      close={close}
+    >
+      <form
+        className="form"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          const data = new FormData(e.currentTarget);
+          setBusy(true);
+          setError("");
+          setMessage("");
+          try {
+            const session = await authenticate(
+              String(data.get("email")),
+              String(data.get("password")),
+              signup,
+            );
+            if (session) signedIn(session);
+            else
+              setMessage("Check your email to confirm your account, then come back and sign in.");
+          } catch (err) {
+            setError((err as Error).message);
+          } finally {
+            setBusy(false);
+          }
+        }}
+      >
+        <label>
+          Email address
+          <input
+            name="email"
+            type="email"
+            placeholder="you@yourcompany.com"
+            required
+            autoComplete="email"
+          />
+        </label>
+        <label>
+          Password
+          <input
+            name="password"
+            type="password"
+            minLength={8}
+            placeholder="At least 8 characters"
+            required
+            autoComplete={signup ? "new-password" : "current-password"}
+          />
+        </label>
+        {error && (
+          <p className="form-error" role="alert">
+            {error}
+          </p>
+        )}
+        {message && (
+          <p className="form-success" role="status">
+            {message}
+          </p>
+        )}
+        <button className="button primary full-width" disabled={busy}>
+          {busy ? "Please wait…" : signup ? "Create workspace" : "Sign in"}
+          <Icon name="arrow" size={17} />
+        </button>
+        <p className="auth-switch">
+          {signup ? "Already have an account?" : "New around here?"}{" "}
+          <button
+            type="button"
+            onClick={() => {
+              setSignup(!signup);
+              setError("");
+              setMessage("");
+            }}
+          >
+            {signup ? "Sign in" : "Create a workspace"}
+          </button>
+        </p>
+        <p className="form-hint">
+          Your account starts with a blank workspace. Do not enter sensitive identity or financial
+          information.
+        </p>
+      </form>
+    </Modal>
+  );
+}
